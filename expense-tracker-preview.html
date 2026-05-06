@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>מעקב הוצאות</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #0D0D14; }
+    input, button { -webkit-tap-highlight-color: transparent; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <script type="text/babel">
+    const { useState, useEffect } = React;
+
+    const CATEGORIES = [
+      { id: "food", label: "🍔 אוכל", color: "#FF6B6B" },
+      { id: "transport", label: "🚗 תחבורה", color: "#4ECDC4" },
+      { id: "shopping", label: "🛍️ קניות", color: "#FFE66D" },
+      { id: "entertainment", label: "🎬 בילויים", color: "#A29BFE" },
+      { id: "health", label: "💊 בריאות", color: "#55EFC4" },
+      { id: "other", label: "📦 אחר", color: "#FD79A8" },
+    ];
+
+    const today = () => new Date().toISOString().split("T")[0];
+
+    const formatDate = (dateStr) => {
+      const d = new Date(dateStr);
+      return d.toLocaleDateString("he-IL", { day: "numeric", month: "short", weekday: "short" });
+    };
+
+    function ExpenseTracker() {
+      const [entries, setEntries] = useState(() => {
+        try { return JSON.parse(localStorage.getItem("expense-tracker-entries") || "[]"); }
+        catch { return []; }
+      });
+      const [amount, setAmount] = useState("");
+      const [note, setNote] = useState("");
+      const [category, setCategory] = useState("food");
+      const [date, setDate] = useState(today());
+      const [activeTab, setActiveTab] = useState("add");
+      const [justAdded, setJustAdded] = useState(false);
+
+      useEffect(() => {
+        localStorage.setItem("expense-tracker-entries", JSON.stringify(entries));
+      }, [entries]);
+
+      const totalAll = entries.reduce((s, e) => s + e.amount, 0);
+      const totalToday = entries.filter((e) => e.date === today()).reduce((s, e) => s + e.amount, 0);
+      const totalThisMonth = entries
+        .filter((e) => e.date.startsWith(new Date().toISOString().slice(0, 7)))
+        .reduce((s, e) => s + e.amount, 0);
+
+      const grouped = entries.reduce((acc, e) => {
+        acc[e.date] = acc[e.date] || [];
+        acc[e.date].push(e);
+        return acc;
+      }, {});
+      const sortedDates = Object.keys(grouped).sort((a, b) => b.localeCompare(a));
+
+      const categoryTotals = CATEGORIES.map((cat) => ({
+        ...cat,
+        total: entries.filter((e) => e.category === cat.id).reduce((s, e) => s + e.amount, 0),
+      })).filter((c) => c.total > 0).sort((a, b) => b.total - a.total);
+
+      const handleAdd = () => {
+        const val = parseFloat(amount);
+        if (!val || val <= 0) return;
+        const entry = { id: Date.now(), amount: val, note, category, date };
+        setEntries((prev) => [entry, ...prev]);
+        setAmount("");
+        setNote("");
+        setJustAdded(true);
+        setTimeout(() => setJustAdded(false), 1200);
+      };
+
+      const handleDelete = (id) => setEntries((prev) => prev.filter((e) => e.id !== id));
+
+      return (
+        <div style={{ minHeight: "100vh", background: "#0D0D14", fontFamily: "'Segoe UI', Tahoma, sans-serif", direction: "rtl", color: "#fff", padding: "0 0 80px 0" }}>
+          <div style={{ background: "linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%)", padding: "32px 24px 24px", borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
+            <div style={{ fontSize: 13, color: "#888", letterSpacing: 2, textTransform: "uppercase", marginBottom: 4 }}>מעקב הוצאות</div>
+            <div style={{ fontSize: 36, fontWeight: 800, letterSpacing: -1 }}>₪{totalAll.toLocaleString("he-IL", { minimumFractionDigits: 2 })}</div>
+            <div style={{ fontSize: 13, color: "#aaa", marginTop: 4 }}>סה״כ כל הזמנים</div>
+            <div style={{ display: "flex", gap: 12, marginTop: 20 }}>
+              {[
+                { label: "היום", val: totalToday },
+                { label: "החודש", val: totalThisMonth },
+                { label: "רשומות", val: entries.length, noShekel: true },
+              ].map((s) => (
+                <div key={s.label} style={{ flex: 1, background: "rgba(255,255,255,0.06)", borderRadius: 12, padding: "10px 14px", backdropFilter: "blur(10px)", border: "1px solid rgba(255,255,255,0.08)" }}>
+                  <div style={{ fontSize: 18, fontWeight: 700 }}>{s.noShekel ? s.val : `₪${s.val.toLocaleString("he-IL", { minimumFractionDigits: 0 })}`}</div>
+                  <div style={{ fontSize: 11, color: "#888", marginTop: 2 }}>{s.label}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div style={{ display: "flex", borderBottom: "1px solid rgba(255,255,255,0.06)", background: "#0D0D14", position: "sticky", top: 0, zIndex: 10 }}>
+            {[{ id: "add", label: "➕ הוסף" }, { id: "history", label: "📋 היסטוריה" }, { id: "stats", label: "📊 סטטיסטיקה" }].map((tab) => (
+              <button key={tab.id} onClick={() => setActiveTab(tab.id)} style={{ flex: 1, padding: "14px 0", background: "transparent", border: "none", color: activeTab === tab.id ? "#4FC3F7" : "#666", fontWeight: activeTab === tab.id ? 700 : 400, fontSize: 13, cursor: "pointer", borderBottom: activeTab === tab.id ? "2px solid #4FC3F7" : "2px solid transparent", transition: "all 0.2s", fontFamily: "inherit" }}>{tab.label}</button>
+            ))}
+          </div>
+
+          {activeTab === "add" && (
+            <div style={{ padding: "24px 20px" }}>
+              <div style={{ background: "rgba(255,255,255,0.04)", borderRadius: 20, padding: 24, border: "1px solid rgba(255,255,255,0.07)" }}>
+                <div style={{ marginBottom: 20 }}>
+                  <div style={{ fontSize: 12, color: "#888", marginBottom: 8 }}>סכום (₪)</div>
+                  <div style={{ position: "relative" }}>
+                    <span style={{ position: "absolute", right: 16, top: "50%", transform: "translateY(-50%)", fontSize: 22, color: "#4FC3F7", fontWeight: 700 }}>₪</span>
+                    <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleAdd()} placeholder="0.00" style={{ width: "100%", background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 14, padding: "16px 50px 16px 16px", fontSize: 28, fontWeight: 700, color: "#fff", textAlign: "left", outline: "none", fontFamily: "inherit" }} />
+                  </div>
+                </div>
+
+                <div style={{ marginBottom: 20 }}>
+                  <div style={{ fontSize: 12, color: "#888", marginBottom: 10 }}>קטגוריה</div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                    {CATEGORIES.map((cat) => (
+                      <button key={cat.id} onClick={() => setCategory(cat.id)} style={{ padding: "8px 14px", borderRadius: 30, border: category === cat.id ? `2px solid ${cat.color}` : "1px solid rgba(255,255,255,0.1)", background: category === cat.id ? `${cat.color}22` : "rgba(255,255,255,0.04)", color: category === cat.id ? cat.color : "#aaa", fontSize: 13, fontWeight: category === cat.id ? 700 : 400, cursor: "pointer", transition: "all 0.15s", fontFamily: "inherit" }}>{cat.label}</button>
+                    ))}
+                  </div>
+                </div>
+
+                <div style={{ marginBottom: 20 }}>
+                  <div style={{ fontSize: 12, color: "#888", marginBottom: 8 }}>הערה (אופציונלי)</div>
+                  <input type="text" value={note} onChange={(e) => setNote(e.target.value)} placeholder="לדוגמה: קפה בבוקר..." style={{ width: "100%", background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 14, padding: "14px 16px", fontSize: 15, color: "#fff", outline: "none", fontFamily: "inherit" }} />
+                </div>
+
+                <div style={{ marginBottom: 24 }}>
+                  <div style={{ fontSize: 12, color: "#888", marginBottom: 8 }}>תאריך</div>
+                  <input type="date" value={date} onChange={(e) => setDate(e.target.value)} style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 14, padding: "12px 16px", fontSize: 14, color: "#ccc", outline: "none", fontFamily: "inherit", colorScheme: "dark" }} />
+                </div>
+
+                <button onClick={handleAdd} style={{ width: "100%", padding: "18px", background: justAdded ? "linear-gradient(135deg, #00b894, #00cec9)" : "linear-gradient(135deg, #4FC3F7, #0288D1)", border: "none", borderRadius: 16, color: "#fff", fontSize: 18, fontWeight: 800, cursor: "pointer", transition: "all 0.3s", transform: justAdded ? "scale(0.97)" : "scale(1)", fontFamily: "inherit", letterSpacing: 0.5 }}>{justAdded ? "✓ נוסף בהצלחה!" : "הוסף הוצאה"}</button>
+              </div>
+            </div>
+          )}
+
+          {activeTab === "history" && (
+            <div style={{ padding: "16px 20px" }}>
+              {sortedDates.length === 0 ? (
+                <div style={{ textAlign: "center", color: "#555", padding: "60px 0", fontSize: 15 }}>אין עדיין הוצאות 📭<br/><span style={{ fontSize: 13, color: "#444" }}>הוסף הוצאה ראשונה!</span></div>
+              ) : sortedDates.map((d) => {
+                const dayTotal = grouped[d].reduce((s, e) => s + e.amount, 0);
+                const cat = (id) => CATEGORIES.find((c) => c.id === id);
+                return (
+                  <div key={d} style={{ marginBottom: 20 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                      <div style={{ fontSize: 13, color: "#aaa", fontWeight: 600 }}>{formatDate(d)}</div>
+                      <div style={{ fontSize: 14, fontWeight: 700, color: "#4FC3F7" }}>₪{dayTotal.toFixed(2)}</div>
+                    </div>
+                    {grouped[d].map((e) => (
+                      <div key={e.id} style={{ display: "flex", alignItems: "center", background: "rgba(255,255,255,0.04)", borderRadius: 14, padding: "14px 16px", marginBottom: 8, border: "1px solid rgba(255,255,255,0.05)", gap: 12 }}>
+                        <div style={{ width: 10, height: 10, borderRadius: "50%", background: cat(e.category)?.color || "#888", flexShrink: 0 }} />
+                        <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 13, color: "#ccc" }}>{cat(e.category)?.label}{e.note && <span style={{ color: "#777", marginRight: 6 }}>· {e.note}</span>}</div></div>
+                        <div style={{ fontSize: 16, fontWeight: 700, color: "#fff", flexShrink: 0 }}>₪{e.amount.toFixed(2)}</div>
+                        <button onClick={() => handleDelete(e.id)} style={{ background: "rgba(255,100,100,0.12)", border: "none", borderRadius: 8, color: "#ff6b6b", width: 28, height: 28, cursor: "pointer", fontSize: 14, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>×</button>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {activeTab === "stats" && (
+            <div style={{ padding: "20px" }}>
+              {categoryTotals.length === 0 ? (
+                <div style={{ textAlign: "center", color: "#555", padding: "60px 0", fontSize: 15 }}>אין עדיין נתונים 📊</div>
+              ) : (
+                <>
+                  <div style={{ fontSize: 13, color: "#888", marginBottom: 16 }}>הוצאות לפי קטגוריה</div>
+                  {categoryTotals.map((cat) => {
+                    const pct = totalAll > 0 ? (cat.total / totalAll) * 100 : 0;
+                    return (
+                      <div key={cat.id} style={{ marginBottom: 16 }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
+                          <span style={{ fontSize: 14 }}>{cat.label}</span>
+                          <span style={{ fontSize: 14, fontWeight: 700 }}>₪{cat.total.toFixed(2)}<span style={{ fontSize: 12, color: "#888", marginRight: 6 }}>({pct.toFixed(0)}%)</span></span>
+                        </div>
+                        <div style={{ height: 8, background: "rgba(255,255,255,0.07)", borderRadius: 99, overflow: "hidden" }}><div style={{ height: "100%", width: `${pct}%`, background: cat.color, borderRadius: 99, transition: "width 0.6s ease" }} /></div>
+                      </div>
+                    );
+                  })}
+
+                  <div style={{ marginTop: 28, background: "rgba(255,255,255,0.04)", borderRadius: 18, padding: 20, border: "1px solid rgba(255,255,255,0.07)" }}>
+                    <div style={{ fontSize: 13, color: "#888", marginBottom: 14 }}>סיכום</div>
+                    {[
+                      { label: "סה״כ הוצאות", val: `₪${totalAll.toFixed(2)}` },
+                      { label: "ממוצע ליום", val: entries.length > 0 ? `₪${(totalAll / Math.max(1, [...new Set(entries.map(e => e.date))].length)).toFixed(2)}` : "—" },
+                      { label: "ממוצע לרשומה", val: entries.length > 0 ? `₪${(totalAll / entries.length).toFixed(2)}` : "—" },
+                      { label: "מספר רשומות", val: entries.length },
+                    ].map((row) => (
+                      <div key={row.label} style={{ display: "flex", justifyContent: "space-between", padding: "8px 0", borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
+                        <span style={{ fontSize: 14, color: "#aaa" }}>{row.label}</span>
+                        <span style={{ fontSize: 14, fontWeight: 700 }}>{row.val}</span>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<ExpenseTracker />);
+  </script>
+</body>
+</html>
